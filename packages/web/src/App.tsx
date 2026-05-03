@@ -2,6 +2,9 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { TRPCProvider } from "./lib/trpc";
+import { authClient } from "./lib/auth";
+import AuthForm from "./components/AuthForm";
+import Dashboard from "./components/Dashboard";
 import type { AppRouter } from "server";
 
 function makeQueryClient() {
@@ -21,6 +24,20 @@ function getQueryClient() {
     return browserQueryClient;
 }
 
+function AppContent() {
+    const { data: session, isPending } = authClient.useSession();
+
+    if (isPending) {
+        return <div style={{ textAlign: "center", marginTop: 80 }}>Loading...</div>;
+    }
+
+    if (!session) {
+        return <AuthForm />;
+    }
+
+    return <Dashboard />;
+}
+
 function App() {
     const queryClient = getQueryClient();
     const [trpcClient] = useState(() =>
@@ -36,9 +53,7 @@ function App() {
     return (
         <QueryClientProvider client={queryClient}>
             <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-                <div>
-                    <h1>Lorem</h1>
-                </div>
+                <AppContent />
             </TRPCProvider>
         </QueryClientProvider>
     );

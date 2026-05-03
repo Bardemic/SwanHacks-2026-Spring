@@ -6,5 +6,8 @@ export const auth = betterAuth({
     database: drizzleAdapter(db, {
         provider: "pg",
     }),
-    trustedOrigins: [process.env.CLIENT_URL || "http://localhost:5173"],
+    emailAndPassword: {
+        enabled: true,
+    },
+    trustedOrigins: [process.env.CLIENT_URL || "http://localhost:5200"],
 });

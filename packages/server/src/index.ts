@@ -12,12 +12,13 @@ export type { AppRouter } from "./routes/index.js";
 const app = express();
 const PORT = process.env.PORT || 4200;
 
-app.all("/api/auth/*splat", toNodeHandler(auth));
-
 app.use(cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: process.env.CLIENT_URL || "http://localhost:5200",
     credentials: true,
 }));
+
+app.all("/api/auth/*splat", toNodeHandler(auth));
+
 app.use(express.json());
 
 app.use(

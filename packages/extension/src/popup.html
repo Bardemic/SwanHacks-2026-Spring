@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <div class="popup-container">
+        <div class="header">
+            <h1>Lorem</h1>
+            <div id="status-dot" class="status-dot offline"></div>
+        </div>
+
+        <div id="not-configured" class="section" style="display: none;">
+            <p class="muted">No API token configured.</p>
+            <button id="open-options" class="btn btn-primary">Set Up Token</button>
+        </div>
+
+        <div id="configured" style="display: none;">
+            <div class="section stats">
+                <div class="stat">
+                    <span class="stat-value" id="pending-count">-</span>
+                    <span class="stat-label">Pending</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-value" id="tracked-count">-</span>
+                    <span class="stat-label">Tracked</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <button id="scan-now" class="btn btn-primary full-width">Scan Now</button>
+            </div>
+
+            <div id="recent-responses" class="section" style="display: none;">
+                <h3>Recent Detections</h3>
+                <ul id="response-list"></ul>
+            </div>
+
+            <div class="section links">
+                <a id="open-app" href="#" class="link">Open Lorem App</a>
+                <a id="open-settings" href="#" class="link">Settings</a>
+            </div>
+        </div>
+    </div>
+    <script src="popup.js"></script>
+</body>
+</html>

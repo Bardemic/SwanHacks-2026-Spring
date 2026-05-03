@@ -5,6 +5,9 @@ import { readFileSync, writeFileSync, existsSync } from "fs";
 import { join } from "path";
 import { createRedisConnection } from "../queue/connection.js";
 import { uploadProfilePicture } from "../storage/r2.js";
+import { db } from "../db/index.js";
+import { searchCache, profileCache, searchHistory } from "../db/schema.js";
+import { eq, and } from "drizzle-orm";
 
 export interface LinkedInExperience {
     title: string;
@@ -61,7 +64,7 @@ export const USER_AGENT =
 
 export const COOKIE_PATH = join(import.meta.dir, "../../.linkedin-cookies.json");
 
-const MAX_RESULTS = 20;
+const MAX_RESULTS = 1;
 const PROFILE_CACHE_TTL = 14 * 24 * 60 * 60;
 const SEARCH_CACHE_TTL = 3 * 24 * 60 * 60;
 const DELAY_MIN_MS = 2_000;
@@ -257,18 +260,20 @@ function buildSearchUrl(
     school: string,
     company: string,
     page = 1,
+    keywords?: string,
 ): string {
     if (companyId || schoolId) {
         const params = new URLSearchParams({ origin: "GLOBAL_SEARCH_HEADER" });
         if (companyId) params.set("currentCompany", JSON.stringify([companyId]));
         if (schoolId) params.set("schoolFilter", JSON.stringify([schoolId]));
+        if (keywords?.trim()) params.set("keywords", keywords.trim());
         if (page > 1) params.set("page", String(page));
         return `https://www.linkedin.com/search/results/people/?${params.toString()}`;
     }
 
-    const keywords = `${school} ${company}`;
+    const fallbackKeywords = [school, company, keywords?.trim()].filter(Boolean).join(" ");
     const params = new URLSearchParams({
-        keywords,
+        keywords: fallbackKeywords,
         origin: "GLOBAL_SEARCH_HEADER",
     });
     if (page > 1) params.set("page", String(page));
@@ -387,17 +392,32 @@ async function scrapeProfilePage(
             .waitForSelector(".text-body-medium, .pv-top-card", { timeout: 10_000 })
             .catch(() => {});
 
-        await new Promise((r) => setTimeout(r, 1_000));
+        await page.evaluate(async () => {
+            const delay = (ms: number) => new Promise(r => setTimeout(r, ms));
+            for (let i = 0; i < 8; i++) {
+                window.scrollBy(0, 600);
+                await delay(400);
+            }
+        });
+        await new Promise((r) => setTimeout(r, 1_500));
 
         return page.evaluate(() => {
             function txt(el: Element | null | undefined): string {
                 return el?.textContent?.trim() || "";
             }
 
-            function sectionItems(id: string): Element[] {
-                const heading = document.querySelector(`#${id}`);
-                if (!heading) return [];
-                const section = heading.closest("section");
+            function findSectionByHeading(name: string): Element | null {
+                for (const section of document.querySelectorAll("section")) {
+                    const h2 = section.querySelector("h2");
+                    if (h2 && h2.textContent?.trim().toLowerCase().startsWith(name.toLowerCase())) {
+                        return section;
+                    }
+                }
+                return null;
+            }
+
+            function sectionItems(name: string): Element[] {
+                const section = findSectionByHeading(name);
                 if (!section) return [];
                 return Array.from(
                     section.querySelectorAll(
@@ -407,17 +427,16 @@ async function scrapeProfilePage(
             }
 
             let about = "";
-            const aboutSection = document.querySelector("#about");
+            const aboutSection = findSectionByHeading("about");
             if (aboutSection) {
-                const container = aboutSection.closest("section");
                 const textEl =
-                    container?.querySelector(
+                    aboutSection.querySelector(
                         ".inline-show-more-text span[aria-hidden='true']",
                     ) ||
-                    container?.querySelector(
+                    aboutSection.querySelector(
                         ".pv-shared-text-with-see-more span[aria-hidden='true']",
                     ) ||
-                    container?.querySelector(".full-width span[aria-hidden='true']");
+                    aboutSection.querySelector("span[aria-hidden='true']");
                 about = txt(textEl);
             }
 
@@ -530,6 +549,7 @@ async function trySearchAll(
     cookies: Cookie[],
     proxy: ParsedProxy,
     onProgress?: ProgressCallback,
+    keywords?: string,
 ): Promise<{ results: LinkedInPerson[]; status: NavStatus }> {
     const browser = await launchBrowser(proxy);
     try {
@@ -540,9 +560,9 @@ async function trySearchAll(
 
         const companyId = await resolveEntityId(page, company, "COMPANY");
         const schoolId = await resolveEntityId(page, school, "SCHOOL");
-        console.log(`[Scraper] Search (companyId=${companyId}, schoolId=${schoolId})`);
+        console.log(`[Scraper] Search (companyId=${companyId}, schoolId=${schoolId}, keywords="${keywords || ""}")`);
 
-        const searchUrl1 = buildSearchUrl(companyId, schoolId, school, company, 1);
+        const searchUrl1 = buildSearchUrl(companyId, schoolId, school, company, 1, keywords);
         const status1 = await navigateSafe(page, searchUrl1, 45_000);
         if (status1 !== "ok") return { results: [], status: status1 };
 
@@ -551,7 +571,7 @@ async function trySearchAll(
 
         if (basicResults.length < MAX_RESULTS) {
             await randomDelay();
-            const searchUrl2 = buildSearchUrl(companyId, schoolId, school, company, 2);
+            const searchUrl2 = buildSearchUrl(companyId, schoolId, school, company, 2, keywords);
             const status2 = await navigateSafe(page, searchUrl2, 45_000);
             if (status2 === "ok") {
                 const page2Results = await extractSearchResults(page);
@@ -595,8 +615,23 @@ async function trySearchAll(
                 const cachedProfile = await cacheGet(cacheKey);
 
                 if (cachedProfile) {
-                    console.log(`[Scraper] Profile cache hit: ${basic.name}`);
+                    console.log(`[Scraper] Profile cache hit (redis): ${basic.name}`);
                     people[i] = JSON.parse(cachedProfile) as LinkedInPerson;
+                    await onProgress?.({ loaded: i + 1, total, people: [...people] });
+                    continue;
+                }
+
+                const pgCached = await db
+                    .select()
+                    .from(profileCache)
+                    .where(eq(profileCache.slug, slug))
+                    .limit(1)
+                    .catch(() => []);
+
+                if (pgCached.length > 0 && pgCached[0].expiresAt > new Date()) {
+                    console.log(`[Scraper] Profile cache hit (pg): ${basic.name}`);
+                    people[i] = pgCached[0].data as LinkedInPerson;
+                    await cacheSet(cacheKey, JSON.stringify(people[i]), PROFILE_CACHE_TTL);
                     await onProgress?.({ loaded: i + 1, total, people: [...people] });
                     continue;
                 }
@@ -633,6 +668,21 @@ async function trySearchAll(
 
             if (slug) {
                 await cacheSet(`profile-cache:${slug}`, JSON.stringify(people[i]), PROFILE_CACHE_TTL);
+
+                const expiresAt = new Date(Date.now() + PROFILE_CACHE_TTL * 1000);
+                await db
+                    .insert(profileCache)
+                    .values({
+                        slug,
+                        profileUrl: basic.profileUrl,
+                        data: people[i] as any,
+                        expiresAt,
+                    })
+                    .onConflictDoUpdate({
+                        target: profileCache.slug,
+                        set: { data: people[i] as any, expiresAt, createdAt: new Date() },
+                    })
+                    .catch((err) => console.log(`[Scraper] PG profile cache write failed: ${(err as Error).message.substring(0, 80)}`));
             }
 
             await onProgress?.({ loaded: i + 1, total, people: [...people] });
@@ -644,12 +694,142 @@ async function trySearchAll(
     }
 }
 
+export async function scrapeProfileByUrl(profileUrl: string): Promise<LinkedInPerson> {
+    const slug = getLinkedInSlug(profileUrl);
+
+    if (slug) {
+        const cached = await cacheGet(`profile-cache:${slug}`);
+        if (cached) {
+            console.log(`[Scraper] Profile cache hit (redis) for ${slug}`);
+            return JSON.parse(cached) as LinkedInPerson;
+        }
+
+        const pgCached = await db
+            .select()
+            .from(profileCache)
+            .where(eq(profileCache.slug, slug))
+            .limit(1)
+            .catch(() => []);
+
+        if (pgCached.length > 0 && pgCached[0].expiresAt > new Date()) {
+            console.log(`[Scraper] Profile cache hit (pg) for ${slug}`);
+            const person = pgCached[0].data as LinkedInPerson;
+            await cacheSet(`profile-cache:${slug}`, JSON.stringify(person), PROFILE_CACHE_TTL);
+            return person;
+        }
+    }
+
+    const cookies = loadCookies();
+    if (!cookies) {
+        throw new Error("No LinkedIn session cookies. Run `bun run src/scraper/login.ts` first.");
+    }
+
+    for (const proxy of shuffledProxies()) {
+        const label = proxy.server;
+        console.log(`[Scraper] Profile scrape via ${label}...`);
+
+        try {
+            const browser = await launchBrowser(proxy);
+            try {
+                const page = await setupPage(browser, cookies, proxy);
+
+                const feedStatus = await navigateSafe(page, "https://www.linkedin.com/feed/");
+                if (feedStatus === "rate_limited") {
+                    console.log(`[Scraper] ${label} → rate limited, trying next`);
+                    continue;
+                }
+                if (feedStatus === "auth_failed") {
+                    throw new Error("LinkedIn session expired. Run `bun run src/scraper/login.ts` again.");
+                }
+
+                await randomDelay();
+
+                const profileData = await scrapeProfilePage(page, profileUrl);
+
+                const topCard = await page.evaluate(() => {
+                    const nameEl = document.querySelector("h1");
+                    const headlineEl = document.querySelector(".text-body-medium");
+                    const locContainers = document.querySelectorAll("span.text-body-small");
+                    let loc = "";
+                    for (const el of locContainers) {
+                        const text = el.textContent?.trim() || "";
+                        if (text && !text.includes("connection") && !text.includes("follower")) {
+                            loc = text;
+                            break;
+                        }
+                    }
+                    return {
+                        name: nameEl?.textContent?.trim() || "",
+                        headline: headlineEl?.textContent?.trim() || "",
+                        location: loc,
+                    };
+                });
+
+                const person: LinkedInPerson = {
+                    name: topCard.name,
+                    headline: topCard.headline,
+                    location: topCard.location,
+                    profileUrl,
+                    pfpUrl: profileData.pfpUrl,
+                    about: profileData.about,
+                    experience: profileData.experience,
+                    education: profileData.education,
+                    languages: profileData.languages,
+                };
+
+                if (slug) {
+                    await cacheSet(`profile-cache:${slug}`, JSON.stringify(person), PROFILE_CACHE_TTL);
+
+                    const expiresAt = new Date(Date.now() + PROFILE_CACHE_TTL * 1000);
+                    await db
+                        .insert(profileCache)
+                        .values({ slug, profileUrl, data: person as any, expiresAt })
+                        .onConflictDoUpdate({
+                            target: profileCache.slug,
+                            set: { data: person as any, expiresAt, createdAt: new Date() },
+                        })
+                        .catch(() => {});
+                }
+
+                console.log(`[Scraper] Profile scraped: ${person.name}`);
+                return person;
+            } finally {
+                await browser.close();
+            }
+        } catch (err) {
+            const msg = (err as Error).message;
+            if (msg.includes("session expired")) throw err;
+            console.log(`[Scraper] ${label} → ${msg.substring(0, 100)}, trying next`);
+        }
+    }
+
+    throw new Error("All proxies rate-limited. Wait ~15 min and try again.");
+}
+
+export async function getSearchCache(
+    school: string,
+    company: string,
+    keywords?: string,
+): Promise<LinkedInPerson[] | null> {
+    const keywordsPart = keywords?.toLowerCase().trim() || "";
+    const key = `search-cache:${school.toLowerCase().trim()}:${company.toLowerCase().trim()}:${keywordsPart}`;
+    const cached = await cacheGet(key);
+    if (!cached) return null;
+    try {
+        return JSON.parse(cached) as LinkedInPerson[];
+    } catch {
+        return null;
+    }
+}
+
 export async function searchLinkedIn(
     school: string,
     company: string,
     onProgress?: ProgressCallback,
+    keywords?: string,
 ): Promise<LinkedInPerson[]> {
-    const searchCacheKey = `search-cache:${school.toLowerCase().trim()}:${company.toLowerCase().trim()}`;
+    const keywordsPart = keywords?.toLowerCase().trim() || "";
+    const searchCacheKey = `search-cache:${school.toLowerCase().trim()}:${company.toLowerCase().trim()}:${keywordsPart}`;
     const cachedSearch = await cacheGet(searchCacheKey);
     if (cachedSearch) {
         console.log("[Scraper] Search cache hit");
@@ -668,7 +848,7 @@ export async function searchLinkedIn(
         console.log(`[Scraper] Trying ${label}...`);
 
         try {
-            const { results, status } = await trySearchAll(school, company, cookies, proxy, onProgress);
+            const { results, status } = await trySearchAll(school, company, cookies, proxy, onProgress, keywords);
 
             if (status === "rate_limited") {
                 console.log(`[Scraper] ${label} → rate limited, trying next`);
@@ -680,6 +860,42 @@ export async function searchLinkedIn(
 
             if (results.length > 0) {
                 await cacheSet(searchCacheKey, JSON.stringify(results), SEARCH_CACHE_TTL);
+
+                const pgCacheKey = `${school.toLowerCase().trim()}:${company.toLowerCase().trim()}:${keywordsPart}`;
+                const expiresAt = new Date(Date.now() + SEARCH_CACHE_TTL * 1000);
+                try {
+                    const inserted = await db
+                        .insert(searchCache)
+                        .values({
+                            cacheKey: pgCacheKey,
+                            school: school.trim(),
+                            company: company.trim(),
+                            keywords: keywordsPart,
+                            results: results as any,
+                            expiresAt,
+                        })
+                        .onConflictDoUpdate({
+                            target: searchCache.cacheKey,
+                            set: { results: results as any, expiresAt, createdAt: new Date() },
+                        })
+                        .returning({ id: searchCache.id });
+
+                    if (inserted.length > 0) {
+                        await db
+                            .update(searchHistory)
+                            .set({ searchCacheId: inserted[0].id })
+                            .where(
+                                and(
+                                    eq(searchHistory.school, school.trim()),
+                                    eq(searchHistory.company, company.trim()),
+                                    eq(searchHistory.keywords, keywordsPart),
+                                ),
+                            )
+                            .catch(() => {});
+                    }
+                } catch (err) {
+                    console.log(`[Scraper] Postgres search cache write failed: ${(err as Error).message.substring(0, 100)}`);
+                }
             }
 
             console.log(`[Scraper] Done: ${results.length} profiles enriched`);

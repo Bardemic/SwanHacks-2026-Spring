@@ -34,6 +34,7 @@ export default function Sidebar() {
                     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                         <SidebarLink to="/" label="Home" />
                         <SidebarLink to="/profile" label="Profile" />
+                        <SidebarLink to="/analytics" label="Analytics" />
                     </div>
                 </div>
 

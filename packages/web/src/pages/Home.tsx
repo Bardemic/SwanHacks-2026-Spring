@@ -1,5 +1,6 @@
 import { authClient } from "../lib/auth";
 import SearchForm from "../components/SearchForm";
+import RecentSearches from "../components/RecentSearches";
 
 function getGreeting(): string {
     const hour = new Date().getHours();
@@ -33,6 +34,8 @@ export default function Home() {
             </p>
 
             <SearchForm />
+
+            <RecentSearches />
         </div>
     );
 }

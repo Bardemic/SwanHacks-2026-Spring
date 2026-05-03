@@ -1,12 +1,15 @@
 import { Queue, Worker } from "bullmq";
 import type { Job } from "bullmq";
 import { createRedisConnection } from "./connection.js";
-import { searchLinkedIn } from "../scraper/linkedin.js";
+import { searchLinkedIn, getSearchCache } from "../scraper/linkedin.js";
 import type { LinkedInPerson, SearchProgress } from "../scraper/linkedin.js";
+
+export { getSearchCache };
 
 export interface SearchJobData {
     school: string;
     company: string;
+    keywords?: string;
 }
 
 export type { LinkedInPerson, SearchProgress };
@@ -24,11 +27,11 @@ export const searchQueue = new Queue<SearchJobData, LinkedInPerson[]>("linkedin-
 export const searchWorker = new Worker<SearchJobData, LinkedInPerson[]>(
     "linkedin-search",
     async (job: Job<SearchJobData>) => {
-        const { school, company } = job.data;
-        console.log(`[Worker] Processing job ${job.id}: school="${school}", company="${company}"`);
+        const { school, company, keywords } = job.data;
+        console.log(`[Worker] Processing job ${job.id}: school="${school}", company="${company}", keywords="${keywords || ""}"`);
         return await searchLinkedIn(school, company, async (progress) => {
             await job.updateProgress(progress);
-        });
+        }, keywords);
     },
     {
         connection: createRedisConnection(),

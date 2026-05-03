@@ -7,6 +7,7 @@
     "types": "./src/index.ts",
     "scripts": {
         "dev": "bun --watch src/index.ts",
+        "login": "bun run src/scraper/login.ts",
         "db:generate": "bunx drizzle-kit generate",
         "db:migrate": "bunx drizzle-kit migrate",
         "db:push": "bunx drizzle-kit push",

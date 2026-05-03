@@ -6,6 +6,8 @@ import EducationSection from "../components/EducationSection";
 import ExperienceSection from "../components/ExperienceSection";
 import ProjectsSection from "../components/ProjectsSection";
 import ResumeCard from "../components/ResumeCard";
+import LinkedInCard from "../components/LinkedInCard";
+import ExtensionCard from "../components/ExtensionCard";
 
 export default function Profile() {
     const { data: session } = authClient.useSession();
@@ -115,6 +117,8 @@ export default function Profile() {
             </div>
 
             <ResumeCard />
+            <LinkedInCard linkedinUrl={data?.profile?.linkedinUrl ?? null} />
+            <ExtensionCard />
             <ProfileAbout profile={data?.profile ?? null} />
             <EducationSection items={data?.education ?? []} />
             <ExperienceSection items={data?.experience ?? []} />

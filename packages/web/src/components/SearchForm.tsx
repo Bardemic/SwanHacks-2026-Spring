@@ -1,16 +1,8 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTRPC } from "../lib/trpc";
 import { companies } from "../data/companies";
-
-interface LinkedInPerson {
-    name: string;
-    headline: string;
-    location: string;
-    profileUrl: string;
-    pfpUrl: string;
-    about: string;
-}
 
 const LOGO_TOKEN = import.meta.env.VITE_LOGO_DEV_TOKEN || "";
 
@@ -365,10 +357,11 @@ function CompanyOption({ company, isSelected, isHighlighted, onSelect, onMouseEn
 
 export default function SearchForm() {
     const trpc = useTRPC();
+    const navigate = useNavigate();
 
     const [school, setSchool] = useState("");
     const [company, setCompany] = useState("");
-    const [jobId, setJobId] = useState<string | null>(null);
+    const [keywords, setKeywords] = useState("");
 
     const profileQuery = useQuery(trpc.user.getProfile.queryOptions());
     const userSchools = useMemo(() => {
@@ -378,46 +371,19 @@ export default function SearchForm() {
 
     const startSearch = useMutation(
         trpc.search.startSearch.mutationOptions({
-            onSuccess: (data) => setJobId(data.jobId),
+            onSuccess: (data) => {
+                navigate(`/search/${data.jobId}`);
+            },
         }),
     );
-
-    const result = useQuery({
-        ...trpc.search.getResult.queryOptions({ jobId: jobId! }),
-        enabled: !!jobId,
-        refetchInterval: (query) => {
-            const d = query.state.data;
-            if (d && (d.status === "completed" || d.status === "failed")) return false;
-            return 1_500;
-        },
-    });
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!school || !company) return;
-        setJobId(null);
-        startSearch.mutate({ school, company });
+        startSearch.mutate({ school, company, keywords: keywords.trim() || undefined });
     };
 
-    const data = result.data;
-    const isSearching = startSearch.isPending || (!!jobId && (!data || data.status === "pending"));
-    const isLoading = data?.status === "loading";
-    const isComplete = data?.status === "completed";
-    const isFailed = data?.status === "failed";
-    const isBusy = isSearching || isLoading;
-
-    let people: LinkedInPerson[] = [];
-    let progress = { loaded: 0, total: 0 };
-
-    if (data?.status === "loading") {
-        people = data.people;
-        progress = data.progress;
-    } else if (data?.status === "completed") {
-        people = data.results;
-        progress = { loaded: people.length, total: people.length };
-    }
-
-    const showResults = (isLoading || isComplete) && (people.length > 0 || isComplete);
+    const isBusy = startSearch.isPending;
 
     return (
         <div style={containerStyle}>
@@ -431,10 +397,20 @@ export default function SearchForm() {
                         userSchools={userSchools}
                     />
                 </div>
-                <div style={{ marginBottom: 18 }}>
+                <div style={{ marginBottom: 14 }}>
                     <CompanyCombobox
                         value={company}
                         onChange={setCompany}
+                    />
+                </div>
+                <div style={{ marginBottom: 18 }}>
+                    <label style={labelStyle}>Search</label>
+                    <input
+                        type="text"
+                        placeholder="e.g. software engineer, recruiter, hiring manager..."
+                        value={keywords}
+                        onChange={(e) => setKeywords(e.target.value)}
+                        style={inputStyle}
                     />
                 </div>
                 <button
@@ -446,140 +422,24 @@ export default function SearchForm() {
                         cursor: isBusy ? "not-allowed" : "pointer",
                     }}
                 >
-                    {isBusy ? "Searching..." : "Search"}
+                    {isBusy ? "Starting search..." : "Search"}
                 </button>
             </form>
 
-            {isSearching && (
+            {isBusy && (
                 <div style={statusContainerStyle}>
                     <div style={spinnerStyle} />
                     <p style={statusTextStyle}>
-                        Connecting to LinkedIn... this may take 15-30 seconds
+                        Creating search...
                     </p>
                 </div>
             )}
 
-            {isLoading && progress.total > 0 && (
-                <div style={{ marginTop: 20 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-                        <span style={{ fontSize: 13, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 8 }}>
-                            <span style={spinnerSmallStyle} />
-                            Loading profiles...
-                        </span>
-                        <span style={{ fontSize: 13, color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
-                            {progress.loaded} of {progress.total}
-                        </span>
-                    </div>
-                    <div style={progressBarBgStyle}>
-                        <div
-                            style={{
-                                ...progressBarFillStyle,
-                                width: `${(progress.loaded / progress.total) * 100}%`,
-                            }}
-                        />
-                    </div>
-                </div>
-            )}
-
-            {isFailed && (
+            {startSearch.isError && (
                 <p style={{ marginTop: 16, color: "#c0392b", fontSize: 14 }}>
-                    {data && "error" in data ? data.error : "Search failed"}
+                    Failed to start search. Please try again.
                 </p>
             )}
-
-            {isComplete && people.length === 0 && (
-                <p style={{ marginTop: 20, color: "var(--text-secondary)", fontSize: 14 }}>
-                    No results found for that school + company combo.
-                </p>
-            )}
-
-            {showResults && people.length > 0 && (
-                <div style={{ marginTop: 20 }}>
-                    {isComplete && (
-                        <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 12, marginTop: 0 }}>
-                            Found {people.length} {people.length === 1 ? "person" : "people"}
-                        </p>
-                    )}
-
-                    <div style={{ display: "flex", flexDirection: "column" }}>
-                        {people.map((person, i) => (
-                            <PersonCard key={person.profileUrl || i} person={person} />
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {isLoading && progress.total === 0 && (
-                <div style={statusContainerStyle}>
-                    <div style={spinnerStyle} />
-                    <p style={statusTextStyle}>
-                        Searching for people...
-                    </p>
-                </div>
-            )}
-        </div>
-    );
-}
-
-function PersonCard({ person }: { person: LinkedInPerson }) {
-    const [imgError, setImgError] = useState(false);
-    const initials = person.name
-        ? person.name
-              .split(" ")
-              .map((n) => n[0])
-              .join("")
-              .toUpperCase()
-              .slice(0, 2)
-        : "?";
-
-    return (
-        <div style={cardStyle}>
-            <div style={{ display: "flex", gap: 14 }}>
-                <div style={{ flexShrink: 0 }}>
-                    {person.pfpUrl && !imgError ? (
-                        <img
-                            src={person.pfpUrl}
-                            alt={person.name}
-                            style={avatarImgStyle}
-                            onError={() => setImgError(true)}
-                        />
-                    ) : (
-                        <div style={avatarFallbackStyle}>{initials}</div>
-                    )}
-                </div>
-
-                <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <p style={nameStyle}>{person.name}</p>
-                    </div>
-                    {person.headline && (
-                        <p style={headlineStyle}>{person.headline}</p>
-                    )}
-                    {person.location && (
-                        <p style={locationStyle}>{person.location}</p>
-                    )}
-                    {person.about && (
-                        <p style={aboutStyle}>
-                            {person.about.length > 160
-                                ? person.about.slice(0, 160) + "..."
-                                : person.about}
-                        </p>
-                    )}
-                </div>
-
-                <div style={{ flexShrink: 0, display: "flex", alignItems: "flex-start", paddingTop: 2 }}>
-                    {person.profileUrl && (
-                        <a
-                            href={person.profileUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={viewProfileLinkStyle}
-                        >
-                            View Profile
-                        </a>
-                    )}
-                </div>
-            </div>
         </div>
     );
 }
@@ -722,92 +582,4 @@ const spinnerStyle: React.CSSProperties = {
     borderRadius: "50%",
     animation: "spin 0.8s linear infinite",
     flexShrink: 0,
-};
-
-const spinnerSmallStyle: React.CSSProperties = {
-    width: 14,
-    height: 14,
-    border: "2px solid var(--border-light)",
-    borderTopColor: "var(--primary)",
-    borderRadius: "50%",
-    animation: "spin 0.8s linear infinite",
-    flexShrink: 0,
-};
-
-const progressBarBgStyle: React.CSSProperties = {
-    height: 4,
-    background: "var(--border-light)",
-    borderRadius: 2,
-    overflow: "hidden",
-};
-
-const progressBarFillStyle: React.CSSProperties = {
-    height: "100%",
-    background: "var(--primary)",
-    borderRadius: 2,
-    transition: "width 0.4s ease",
-};
-
-const cardStyle: React.CSSProperties = {
-    padding: "16px 0",
-    borderBottom: "1px solid var(--border-light)",
-};
-
-const avatarImgStyle: React.CSSProperties = {
-    width: 44,
-    height: 44,
-    borderRadius: "50%",
-    objectFit: "cover",
-};
-
-const avatarFallbackStyle: React.CSSProperties = {
-    width: 44,
-    height: 44,
-    borderRadius: "50%",
-    background: "var(--primary)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: 13,
-    fontWeight: 600,
-    color: "var(--text)",
-    flexShrink: 0,
-};
-
-const nameStyle: React.CSSProperties = {
-    margin: 0,
-    fontWeight: 600,
-    fontSize: 14,
-    color: "var(--text)",
-};
-
-const headlineStyle: React.CSSProperties = {
-    margin: "2px 0 0",
-    fontSize: 13,
-    color: "var(--text-secondary)",
-    lineHeight: 1.4,
-};
-
-const locationStyle: React.CSSProperties = {
-    margin: "2px 0 0",
-    fontSize: 12,
-    color: "var(--text-muted)",
-};
-
-const aboutStyle: React.CSSProperties = {
-    margin: "6px 0 0",
-    fontSize: 12,
-    color: "var(--text-secondary)",
-    lineHeight: 1.5,
-    fontStyle: "italic",
-};
-
-const viewProfileLinkStyle: React.CSSProperties = {
-    fontSize: 12,
-    color: "var(--text-secondary)",
-    textDecoration: "none",
-    padding: "4px 10px",
-    border: "1px solid var(--border)",
-    borderRadius: 6,
-    whiteSpace: "nowrap",
 };

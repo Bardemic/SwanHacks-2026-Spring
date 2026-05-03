@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, text, timestamp, boolean, jsonb, real, integer } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
     id: text("id").primaryKey(),
@@ -62,6 +62,7 @@ export const profile = pgTable("profile", {
     portfolioUrl: text("portfolio_url"),
     gpa: text("gpa"),
     location: text("location"),
+    lastExtensionPing: timestamp("last_extension_ping"),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
@@ -115,6 +116,18 @@ export const resume = pgTable("resume", {
     uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
 });
 
+export const linkedinImport = pgTable("linkedin_import", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .unique()
+        .references(() => user.id, { onDelete: "cascade" }),
+    linkedinUrl: text("linkedin_url").notNull(),
+    scrapedData: jsonb("scraped_data"),
+    analysis: jsonb("analysis"),
+    importedAt: timestamp("imported_at").notNull().defaultNow(),
+});
+
 export const project = pgTable("project", {
     id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     userId: text("user_id")
@@ -124,5 +137,108 @@ export const project = pgTable("project", {
     description: text("description"),
     url: text("url"),
     technologies: text("technologies"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// ── Outreach Analytics ──
+
+export const outreachChannelEnum = pgEnum("outreach_channel", [
+    "linkedin",
+    "email",
+    "twitter",
+    "other",
+]);
+
+export const outreachOutcomeEnum = pgEnum("outreach_outcome", [
+    "pending",
+    "no_response",
+    "response",
+    "meeting",
+    "referral",
+]);
+
+export const recipientProfile = pgTable("recipient_profile", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    linkedinUrl: text("linkedin_url").notNull().unique(),
+    name: text("name").notNull(),
+    headline: text("headline"),
+    location: text("location"),
+    about: text("about"),
+    scrapedData: jsonb("scraped_data").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const outreachMessage = pgTable("outreach_message", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .references(() => user.id, { onDelete: "cascade" }),
+    recipientProfileId: text("recipient_profile_id")
+        .notNull()
+        .references(() => recipientProfile.id),
+    rawText: text("raw_text").notNull(),
+    decomposition: jsonb("decomposition"),
+    strategyTags: text("strategy_tags").array(),
+    channel: outreachChannelEnum("channel").notNull().default("linkedin"),
+    outcome: outreachOutcomeEnum("outcome").notNull().default("pending"),
+    outcomeRecordedAt: timestamp("outcome_recorded_at"),
+    outcomeSource: text("outcome_source").default("manual"),
+    effectivenessScore: real("effectiveness_score"),
+    sentAt: timestamp("sent_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const extensionToken = pgTable("extension_token", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    label: text("label").notNull().default("Default"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at"),
+});
+
+export const componentScore = pgTable("component_score", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    componentType: text("component_type").notNull(),
+    componentValue: text("component_value").notNull(),
+    totalMessages: integer("total_messages").notNull().default(0),
+    positiveOutcomes: integer("positive_outcomes").notNull().default(0),
+    wilsonScore: real("wilson_score").notNull().default(0),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const searchCache = pgTable("search_cache", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    cacheKey: text("cache_key").notNull().unique(),
+    school: text("school").notNull(),
+    company: text("company").notNull(),
+    keywords: text("keywords").notNull().default(""),
+    results: jsonb("results").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    expiresAt: timestamp("expires_at").notNull(),
+});
+
+export const profileCache = pgTable("profile_cache", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    slug: text("slug").notNull().unique(),
+    profileUrl: text("profile_url").notNull(),
+    data: jsonb("data").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    expiresAt: timestamp("expires_at").notNull(),
+});
+
+export const searchHistory = pgTable("search_history", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .references(() => user.id, { onDelete: "cascade" }),
+    school: text("school").notNull(),
+    company: text("company").notNull(),
+    keywords: text("keywords").notNull().default(""),
+    searchCacheId: text("search_cache_id")
+        .references(() => searchCache.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });

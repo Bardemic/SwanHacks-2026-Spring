@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <link rel="stylesheet" href="options.css">
+</head>
+<body>
+    <div class="options-container">
+        <h1>Lorem Extension Settings</h1>
+
+        <div class="card">
+            <h2>Connection</h2>
+
+            <div class="field">
+                <label for="server-url">Server URL</label>
+                <input type="text" id="server-url" placeholder="http://localhost:4200">
+                <p class="help">The URL where your Lorem server is running.</p>
+            </div>
+
+            <div class="field">
+                <label for="api-token">API Token</label>
+                <input type="password" id="api-token" placeholder="Paste your extension token here">
+                <p class="help">Generate a token from your Lorem profile page.</p>
+            </div>
+
+            <div class="field-row">
+                <button id="test-connection" class="btn btn-secondary">Test Connection</button>
+                <span id="connection-status" class="status-text"></span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Behavior</h2>
+
+            <div class="field checkbox-field">
+                <label>
+                    <input type="checkbox" id="auto-scan" checked>
+                    Auto-scan when I open LinkedIn messaging
+                </label>
+            </div>
+
+            <div class="field checkbox-field">
+                <label>
+                    <input type="checkbox" id="show-badges" checked>
+                    Show visual indicators on matched conversations
+                </label>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button id="save" class="btn btn-primary">Save Settings</button>
+            <span id="save-status" class="status-text"></span>
+        </div>
+    </div>
+    <script src="options.js"></script>
+</body>
+</html>

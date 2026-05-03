@@ -49,3 +49,57 @@ export const verification = pgTable("verification", {
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+export const profile = pgTable("profile", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .unique()
+        .references(() => user.id, { onDelete: "cascade" }),
+    bio: text("bio"),
+    linkedinUrl: text("linkedin_url"),
+    githubUrl: text("github_url"),
+    portfolioUrl: text("portfolio_url"),
+    gpa: text("gpa"),
+    location: text("location"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const education = pgTable("education", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .references(() => user.id, { onDelete: "cascade" }),
+    school: text("school").notNull(),
+    degree: text("degree"),
+    fieldOfStudy: text("field_of_study"),
+    startYear: text("start_year"),
+    endYear: text("end_year"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const experience = pgTable("experience", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .references(() => user.id, { onDelete: "cascade" }),
+    company: text("company").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    startDate: text("start_date"),
+    endDate: text("end_date"),
+    isCurrent: boolean("is_current").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const project = pgTable("project", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    url: text("url"),
+    technologies: text("technologies"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});

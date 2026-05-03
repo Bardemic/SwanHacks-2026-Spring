@@ -1,0 +1,11 @@
+{
+    "name": "lorem",
+    "private": true,
+    "workspaces": ["packages/*"],
+    "scripts": {
+        "dev:web": "bun run --cwd packages/web dev",
+        "dev:server": "bun run --cwd packages/server dev",
+        "lint": "eslint .",
+        "format": "eslint --fix ."
+    }
+}

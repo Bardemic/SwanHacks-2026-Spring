@@ -1,3 +1,19 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Text&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+    --bg: #F5F1EB;
+    --surface: #FFFFFF;
+    --primary: #C9A87C;
+    --primary-hover: #B89768;
+    --text: #1A1A1A;
+    --text-secondary: #777777;
+    --text-muted: #AAAAAA;
+    --border: #DDD6CB;
+    --border-light: #EBE6DD;
+    --font-heading: 'DM Serif Text', Georgia, serif;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
 *,
 *::before,
 *::after {
@@ -6,5 +22,13 @@
 
 body {
     margin: 0;
-    font-family: system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+input, button, textarea {
+    font-family: inherit;
 }

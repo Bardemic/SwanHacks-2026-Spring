@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { TRPCProvider } from "./lib/trpc";
 import { authClient } from "./lib/auth";
 import AuthForm from "./components/AuthForm";
-import Dashboard from "./components/Dashboard";
+import Sidebar from "./layouts/Sidebar";
+import Home from "./pages/Home";
+import Profile from "./pages/Profile";
 import type { AppRouter } from "server";
 
 function makeQueryClient() {
@@ -35,7 +38,16 @@ function AppContent() {
         return <AuthForm />;
     }
 
-    return <Dashboard />;
+    return (
+        <BrowserRouter>
+            <Routes>
+                <Route element={<Sidebar />}>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/profile" element={<Profile />} />
+                </Route>
+            </Routes>
+        </BrowserRouter>
+    );
 }
 
 function App() {

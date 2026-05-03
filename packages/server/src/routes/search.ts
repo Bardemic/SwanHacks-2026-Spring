@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { publicProcedure, router } from "../trpc.js";
 import { searchQueue } from "../queue/search-queue.js";
-import type { LinkedInPerson } from "../queue/search-queue.js";
+import type { LinkedInPerson, SearchProgress } from "../queue/search-queue.js";
 
 export const searchRouter = router({
     startSearch: publicProcedure
@@ -16,7 +16,8 @@ export const searchRouter = router({
         .query(async ({ input }): Promise<
             | { status: "not_found" }
             | { status: "pending" }
-            | { status: "completed"; result: LinkedInPerson | null }
+            | { status: "loading"; progress: { loaded: number; total: number }; people: LinkedInPerson[] }
+            | { status: "completed"; results: LinkedInPerson[] }
             | { status: "failed"; error: string }
         > => {
             const job = await searchQueue.getJob(input.jobId);
@@ -24,8 +25,21 @@ export const searchRouter = router({
 
             const state = await job.getState();
 
-            if (state === "completed") return { status: "completed", result: job.returnvalue };
-            if (state === "failed") return { status: "failed", error: job.failedReason || "Unknown error" };
+            if (state === "completed") {
+                return { status: "completed", results: (job.returnvalue ?? []) as LinkedInPerson[] };
+            }
+            if (state === "failed") {
+                return { status: "failed", error: job.failedReason || "Unknown error" };
+            }
+
+            const progress = job.progress as SearchProgress | number | undefined;
+            if (progress && typeof progress === "object" && "loaded" in progress) {
+                return {
+                    status: "loading",
+                    progress: { loaded: progress.loaded, total: progress.total },
+                    people: progress.people,
+                };
+            }
 
             return { status: "pending" };
         }),

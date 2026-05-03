@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, jsonb } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
     id: text("id").primaryKey(),
@@ -90,6 +90,29 @@ export const experience = pgTable("experience", {
     endDate: text("end_date"),
     isCurrent: boolean("is_current").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const skill = pgTable("skill", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const resume = pgTable("resume", {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+        .notNull()
+        .unique()
+        .references(() => user.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    r2Key: text("r2_key").notNull(),
+    fileBase64: text("file_base64"),
+    extractedText: text("extracted_text"),
+    parsedData: jsonb("parsed_data"),
+    uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
 });
 
 export const project = pgTable("project", {

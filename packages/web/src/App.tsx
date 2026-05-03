@@ -8,6 +8,7 @@ import AuthForm from "./components/AuthForm";
 import Sidebar from "./layouts/Sidebar";
 import Home from "./pages/Home";
 import Profile from "./pages/Profile";
+import ResumeReview from "./pages/ResumeReview";
 import type { AppRouter } from "server";
 
 function makeQueryClient() {
@@ -44,6 +45,7 @@ function AppContent() {
                 <Route element={<Sidebar />}>
                     <Route path="/" element={<Home />} />
                     <Route path="/profile" element={<Profile />} />
+                    <Route path="/resume/review" element={<ResumeReview />} />
                 </Route>
             </Routes>
         </BrowserRouter>

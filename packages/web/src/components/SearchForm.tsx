@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTRPC } from "../lib/trpc";
 import { companies } from "../data/companies";
@@ -135,8 +135,10 @@ interface CompanyComboboxProps {
 function CompanyCombobox({ value, onChange }: CompanyComboboxProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [search, setSearch] = useState("");
+    const [highlightIndex, setHighlightIndex] = useState(-1);
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         function handleClickOutside(e: MouseEvent) {
@@ -156,15 +158,35 @@ function CompanyCombobox({ value, onChange }: CompanyComboboxProps) {
             .slice(0, 50);
     }, [search]);
 
+
+    const hasCustomOption = search.trim() && !filtered.find((c) => c.name.toLowerCase() === search.toLowerCase());
+
+    const totalItems = filtered.length + (hasCustomOption ? 1 : 0);
+
     const selectedCompany = useMemo(
         () => companies.find((c) => c.name === value),
         [value],
     );
 
+
+    useEffect(() => {
+        setHighlightIndex(-1);
+    }, [search]);
+
+
+    const scrollToHighlight = useCallback((index: number) => {
+        if (!listRef.current) return;
+        const items = listRef.current.querySelectorAll("[data-option]");
+        if (items[index]) {
+            items[index].scrollIntoView({ block: "nearest" });
+        }
+    }, []);
+
     const handleSelect = (name: string) => {
         onChange(name);
         setSearch("");
         setIsOpen(false);
+        setHighlightIndex(-1);
     };
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -181,11 +203,36 @@ function CompanyCombobox({ value, onChange }: CompanyComboboxProps) {
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === "Enter") {
             e.preventDefault();
-            setIsOpen(false);
-            inputRef.current?.blur();
+            if (isOpen && highlightIndex >= 0) {
+
+                if (highlightIndex < filtered.length) {
+                    handleSelect(filtered[highlightIndex].name);
+                } else if (hasCustomOption) {
+                    handleSelect(search);
+                }
+            } else {
+                setIsOpen(false);
+                inputRef.current?.blur();
+            }
         } else if (e.key === "Escape") {
             setIsOpen(false);
+            setHighlightIndex(-1);
             inputRef.current?.blur();
+        } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            if (!isOpen) {
+                setIsOpen(true);
+                return;
+            }
+            const next = highlightIndex < totalItems - 1 ? highlightIndex + 1 : 0;
+            setHighlightIndex(next);
+            scrollToHighlight(next);
+        } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!isOpen) return;
+            const prev = highlightIndex > 0 ? highlightIndex - 1 : totalItems - 1;
+            setHighlightIndex(prev);
+            scrollToHighlight(prev);
         }
     };
 
@@ -217,27 +264,36 @@ function CompanyCombobox({ value, onChange }: CompanyComboboxProps) {
             </div>
 
             {isOpen && (
-                <div style={dropdownMenuStyle}>
-                    {filtered.length === 0 && search.trim() && (
+                <div ref={listRef} style={dropdownMenuStyle}>
+                    {filtered.length === 0 && search.trim() && !hasCustomOption && (
                         <div style={{ padding: "10px 14px", fontSize: 13, color: "var(--text-muted)" }}>
                             No matches — press Search to use "{search}"
                         </div>
                     )}
-                    {filtered.map((company) => (
+                    {filtered.map((company, i) => (
                         <CompanyOption
                             key={company.domain}
                             company={company}
                             isSelected={value === company.name}
+                            isHighlighted={highlightIndex === i}
                             onSelect={() => handleSelect(company.name)}
+                            onMouseEnter={() => setHighlightIndex(i)}
                         />
                     ))}
-                    {search.trim() && !filtered.find((c) => c.name.toLowerCase() === search.toLowerCase()) && (
+                    {hasCustomOption && (
                         <>
                             <div style={{ borderTop: "1px solid var(--border)", margin: "4px 0" }} />
                             <button
                                 type="button"
+                                data-option
                                 onClick={() => handleSelect(search)}
-                                style={{ ...dropdownItemStyle, color: "var(--primary)", fontWeight: 500 }}
+                                onMouseEnter={() => setHighlightIndex(filtered.length)}
+                                style={{
+                                    ...dropdownItemStyle,
+                                    color: "var(--primary)",
+                                    fontWeight: 500,
+                                    background: highlightIndex === filtered.length ? "var(--border-light)" : "transparent",
+                                }}
                             >
                                 + Use "{search}"
                             </button>
@@ -249,24 +305,32 @@ function CompanyCombobox({ value, onChange }: CompanyComboboxProps) {
     );
 }
 
-function CompanyOption({ company, isSelected, onSelect }: {
+function CompanyOption({ company, isSelected, isHighlighted, onSelect, onMouseEnter }: {
     company: { name: string; domain: string };
     isSelected: boolean;
+    isHighlighted: boolean;
     onSelect: () => void;
+    onMouseEnter: () => void;
 }) {
     const [imgError, setImgError] = useState(false);
     const logoUrl = getLogoUrl(company.domain);
 
+    let bg = "transparent";
+    if (isHighlighted) bg = "var(--border-light)";
+    else if (isSelected) bg = "var(--border-light)";
+
     return (
         <button
             type="button"
+            data-option
             onClick={onSelect}
+            onMouseEnter={onMouseEnter}
             style={{
                 ...dropdownItemStyle,
                 display: "flex",
                 alignItems: "center",
                 gap: 10,
-                background: isSelected ? "var(--border-light)" : "transparent",
+                background: bg,
             }}
         >
             {logoUrl && !imgError ? (

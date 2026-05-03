@@ -23,6 +23,7 @@
         "express": "^5.2.1",
         "ioredis": "^5.10.1",
         "pg": "^8.20.0",
+        "puppeteer": "^24.42.0",
         "zod": "^4.4.2"
     },
     "devDependencies": {

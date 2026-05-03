@@ -1,4 +1,5 @@
 import { authClient } from "../lib/auth";
+import SearchForm from "./SearchForm";
 
 export default function Dashboard() {
     const { data: session } = authClient.useSession();
@@ -29,12 +30,7 @@ export default function Dashboard() {
                 Signed in as <strong>{user?.name}</strong> ({user?.email})
             </p>
 
-            <div style={{ marginTop: 24, padding: 24, border: "1px solid #eee", borderRadius: 8 }}>
-                <h3 style={{ marginTop: 0 }}>Dashboard</h3>
-                <p style={{ color: "#666", fontSize: 14 }}>
-                    Your profile and outreach tools will appear here.
-                </p>
-            </div>
+            <SearchForm />
         </div>
     );
 }

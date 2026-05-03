@@ -1,0 +1,47 @@
+import { Queue, Worker } from "bullmq";
+import type { Job } from "bullmq";
+import { createRedisConnection } from "./connection.js";
+import { searchLinkedIn } from "../scraper/linkedin.js";
+import type { LinkedInPerson } from "../scraper/linkedin.js";
+
+export interface SearchJobData {
+    school: string;
+    company: string;
+}
+
+export type { LinkedInPerson };
+
+export const searchQueue = new Queue<SearchJobData>("linkedin-search", {
+    connection: createRedisConnection(),
+    defaultJobOptions: {
+        attempts: 2,
+        backoff: { type: "exponential", delay: 5_000 },
+        removeOnComplete: { age: 3600 },
+        removeOnFail: { age: 3600 },
+    },
+});
+
+export const searchWorker = new Worker<SearchJobData, LinkedInPerson | null>(
+    "linkedin-search",
+    async (job: Job<SearchJobData>) => {
+        const { school, company } = job.data;
+        console.log(`[Worker] Processing job ${job.id}: school="${school}", company="${company}"`);
+        return await searchLinkedIn(school, company);
+    },
+    {
+        connection: createRedisConnection(),
+        concurrency: 1,
+    },
+);
+
+searchWorker.on("completed", (job) => {
+    console.log(`[Worker] Job ${job.id} completed`, job.returnvalue);
+});
+
+searchWorker.on("failed", (job, err) => {
+    console.error(`[Worker] Job ${job?.id} failed:`, err.message);
+});
+
+searchWorker.on("error", (err) => {
+    console.error("[Worker] Error:", err.message);
+});

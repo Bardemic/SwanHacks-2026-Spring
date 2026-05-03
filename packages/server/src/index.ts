@@ -7,6 +7,8 @@ import { appRouter } from "./routes/index.js";
 import { createContext } from "./trpc.js";
 import { auth } from "./auth/index.js";
 
+import "./queue/search-queue.js";
+
 export type { AppRouter } from "./routes/index.js";
 
 const app = express();
